@@ -14,6 +14,17 @@ interface ThingSpeakData {
     description: string;
     created_at: string;
     updated_at: string;
+    latitude?: string;
+    longitude?: string;
+    field1: string; // Field name for Temperature
+    field2: string; // Field name for Humidity
+    field3: string; // Field name for CO2
+    field4: string; // Field name for Carbon Monoxide
+    field5?: string; // Field name for H2
+    field6?: string; // Field name for FireDetected
+    field7?: string; // Field name for RiskScore
+    field8?: string; // Field name for BatteryLevel
+    last_entry_id: number;
   };
   feeds: Array<{
     created_at: string;
@@ -22,6 +33,10 @@ interface ThingSpeakData {
     field2: string; // Humidity
     field3: string; // CO2
     field4: string; // Carbon Monoxide
+    field5?: string; // H2
+    field6?: string; // FireDetected
+    field7?: string; // RiskScore
+    field8?: string; // BatteryLevel
   }>;
 }
 
@@ -37,32 +52,52 @@ export function ThingSpeakCharts() {
   const [activeTab, setActiveTab] = useState("temperature");
   const [timeRange, setTimeRange] = useState<string>("hour");
   
-  const CHANNEL_ID = "3111993";
-  const API_KEY = "FWZVQI3THXH3CZH7";
+  // ThingSpeak API configuration
+  const CHANNEL_ID = "3111993"; // Fire Project Channel ID
+  const API_KEY = "FWZVQI3THXH3CZH7"; // Read API Key
   
   const fetchData = async () => {
     setLoading(true);
     setError(null);
     try {
-      let results = 60; // Default to 1 hour (60 results at 1 minute intervals)
+      // Calculate appropriate time parameters based on selected range
+      let params: Record<string, string | number> = {
+        api_key: API_KEY,
+      };
       
-      if (timeRange === "day") {
-        results = 288; // 24 hours (5-minute intervals)
+      const now = new Date();
+      
+      if (timeRange === "hour") {
+        // For 1 hour: get records from the last hour with 1 minute intervals
+        const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+        params.start = oneHourAgo.toISOString();
+        params.end = now.toISOString();
+        params.minutes = 1;
+      } else if (timeRange === "day") {
+        // For 24 hours: get records from the last day with 10 minute intervals
+        const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        params.start = oneDayAgo.toISOString();
+        params.end = now.toISOString();
+        params.minutes = 10;
       } else if (timeRange === "week") {
-        results = 336; // 7 days (30-minute intervals)
+        // For 7 days: get records from the last week with hourly intervals
+        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        params.start = oneWeekAgo.toISOString();
+        params.end = now.toISOString();
+        params.hours = 1;
       }
       
       const response = await axios.get<ThingSpeakData>(
         `https://api.thingspeak.com/channels/${CHANNEL_ID}/feed.json`,
-        {
-          params: {
-            api_key: API_KEY,
-            results
-          }
-        }
+        { params }
       );
       
-      setData(response.data);
+      if (!response.data?.feeds?.length) {
+        console.warn("No data received from ThingSpeak API");
+        setError("No sensor data available for the selected time period");
+      } else {
+        setData(response.data);
+      }
     } catch (err) {
       console.error("Error fetching ThingSpeak data:", err);
       setError("Failed to fetch sensor data. Please try again later.");
@@ -74,9 +109,19 @@ export function ThingSpeakCharts() {
   useEffect(() => {
     fetchData();
     
-    // Set up auto-refresh every 15 seconds
-    const intervalId = setInterval(fetchData, 15000);
+    // Set up auto-refresh at different intervals based on the time range
+    // More frequent for shorter time ranges, less frequent for longer ones
+    let refreshInterval = 15000; // 15 seconds for hour view
     
+    if (timeRange === "day") {
+      refreshInterval = 60000; // 1 minute for day view
+    } else if (timeRange === "week") {
+      refreshInterval = 300000; // 5 minutes for week view
+    }
+    
+    const intervalId = setInterval(fetchData, refreshInterval);
+    
+    // Clean up interval on unmount or when time range changes
     return () => clearInterval(intervalId);
   }, [timeRange]);
   
@@ -116,16 +161,26 @@ export function ThingSpeakCharts() {
           break;
       }
       
-      // Format timestamp to readable format
+      // Format timestamp to readable format - fix timezone issues
+      // ThingSpeak returns timestamps in ISO format that need proper parsing
       const date = new Date(feed.created_at);
       let timeFormat: string;
       
       if (timeRange === "hour") {
-        timeFormat = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        // For hourly view, show hour:minute (e.g. 14:30)
+        timeFormat = date.toLocaleTimeString([], { 
+          hour: '2-digit', 
+          minute: '2-digit',
+          hour12: false 
+        });
       } else if (timeRange === "day") {
-        timeFormat = `${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`;
+        // For daily view, show hour:minute (e.g. 14:30)
+        timeFormat = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
       } else {
-        timeFormat = date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        // For weekly view, show abbreviated day and time (e.g. Mon 14:30)
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const day = days[date.getDay()];
+        timeFormat = `${day} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
       }
       
       return {
@@ -184,39 +239,68 @@ export function ThingSpeakCharts() {
   const renderActiveChart = () => {
     let fieldNumber: 1 | 2 | 3 | 4;
     let title: string;
+    let validRange: { min: number; max: number } = { min: 0, max: 0 };
     
     switch (activeTab) {
       case "temperature":
         fieldNumber = 1;
         title = "Temperature";
+        validRange = { min: -50, max: 100 };
         break;
       case "humidity":
         fieldNumber = 2;
         title = "Humidity";
+        validRange = { min: 0, max: 100 };
         break;
       case "co2":
         fieldNumber = 3;
         title = "CO₂ Level";
+        validRange = { min: 0, max: 5000 };
         break;
       case "co":
         fieldNumber = 4;
         title = "Carbon Monoxide";
+        validRange = { min: 0, max: 100 };
         break;
       default:
         fieldNumber = 1;
         title = "Temperature";
+        validRange = { min: -50, max: 100 };
     }
     
     const chartData = formatChartData(fieldNumber);
     
-    // Check if there are any invalid data points filtered out
+    // Check for data issues
     const totalDataPoints = data?.feeds?.length || 0;
     const validDataPoints = chartData.filter(item => item.value !== null).length;
     const hasInvalidData = totalDataPoints > validDataPoints;
+    const noValidData = validDataPoints === 0;
     
+    // Calculate stats only if we have valid data
     const stats = getDataStats(chartData);
     const unit = getSensorUnit(activeTab);
     const color = getChartColor(activeTab);
+    
+    // If we have no valid data at all, show a message
+    if (noValidData && totalDataPoints > 0) {
+      return (
+        <div className="flex flex-col justify-center items-center h-[300px] bg-black/10 rounded-lg border border-white/10">
+          <p className="text-center text-yellow-300 mb-2 font-semibold">No valid {title.toLowerCase()} readings available</p>
+          <p className="text-center text-white/70 text-sm mb-3">
+            All readings were outside the valid range ({validRange.min} to {validRange.max} {unit})
+          </p>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={fetchData} 
+            className="bg-white/10 hover:bg-white/20 text-white border-white/30"
+          >
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Refresh Data
+          </Button>
+        </div>
+      );
+    }
     
     return (
       <div className="space-y-4">
@@ -260,12 +344,30 @@ export function ThingSpeakCharts() {
                 angle={-45}
                 textAnchor="end"
                 height={60}
+                minTickGap={15}
+                interval="preserveStartEnd"
               />
               <YAxis 
                 tick={{ fill: 'rgba(255,255,255,0.7)', fontSize: 12 }}
                 tickLine={{ stroke: 'rgba(255,255,255,0.3)' }}
                 axisLine={{ stroke: 'rgba(255,255,255,0.3)' }}
-                domain={['auto', 'auto']}
+                domain={[
+                  (dataMin: number) => {
+                    // Calculate appropriate Y-axis min value based on sensor type
+                    if (activeTab === 'temperature') return Math.max(-10, Math.floor(dataMin - 5));
+                    if (activeTab === 'humidity') return 0;
+                    return Math.max(0, Math.floor(dataMin - (dataMin * 0.1)));
+                  }, 
+                  (dataMax: number) => {
+                    // Calculate appropriate Y-axis max value based on sensor type
+                    if (activeTab === 'temperature') return Math.min(100, Math.ceil(dataMax + 5));
+                    if (activeTab === 'humidity') return 100;
+                    if (activeTab === 'co2') return Math.min(5000, Math.ceil(dataMax * 1.1));
+                    if (activeTab === 'co') return Math.min(100, Math.ceil(dataMax * 1.1));
+                    return Math.ceil(dataMax * 1.1);
+                  }
+                ]}
+                allowDataOverflow={false}
                 label={{ 
                   value: title + ' (' + unit + ')', 
                   angle: -90, 
@@ -278,20 +380,34 @@ export function ThingSpeakCharts() {
                   backgroundColor: 'rgba(0,0,0,0.8)', 
                   border: '1px solid rgba(255,255,255,0.2)',
                   borderRadius: '8px',
-                  color: 'white'
+                  color: 'white',
+                  padding: '8px 12px'
                 }}
-                labelStyle={{ fontWeight: 'bold' }}
+                labelStyle={{ fontWeight: 'bold', marginBottom: '5px' }}
                 itemStyle={{ color: color }}
-                formatter={(value) => [`${value} ${unit}`, title]}
+                formatter={(value) => [value === null ? 'No data' : `${value} ${unit}`, title]}
+                labelFormatter={(label) => `Time: ${label}`}
               />
               <Line 
                 type="monotone" 
                 dataKey="value" 
                 stroke={color}
                 strokeWidth={2}
-                dot={{ fill: color, strokeWidth: 1 }}
-                activeDot={{ r: 6, stroke: 'white', strokeWidth: 2 }}
+                dot={{ 
+                  fill: color, 
+                  strokeWidth: 1,
+                  r: 3 
+                }}
+                activeDot={{ 
+                  r: 6, 
+                  stroke: 'white', 
+                  strokeWidth: 2,
+                  fill: color
+                }}
                 connectNulls={false}  // Don't connect across null values
+                isAnimationActive={true}
+                animationDuration={500}
+                animationEasing="ease-in-out"
               />
             </LineChart>
           </ResponsiveContainer>
@@ -406,6 +522,26 @@ export function ThingSpeakCharts() {
               <div className="flex justify-center items-center h-[300px]">
                 <Loader2 size={48} className="animate-spin text-emerald-400" />
                 <span className="ml-3 text-lg text-white/80">Loading sensor data...</span>
+              </div>
+            ) : error ? (
+              <div className="flex flex-col justify-center items-center h-[300px] bg-black/10 rounded-lg border border-white/10">
+                <div className="text-red-300 mb-3">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                  </svg>
+                </div>
+                <p className="text-center text-white/80 mb-4">{error}</p>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={fetchData} 
+                  className="bg-white/10 hover:bg-white/20 text-white border-white/30"
+                >
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Retry
+                </Button>
               </div>
             ) : (
               renderActiveChart()
