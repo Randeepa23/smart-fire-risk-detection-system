@@ -125,7 +125,7 @@ export function ThingSpeakCharts() {
     return () => clearInterval(intervalId);
   }, [timeRange]);
   
-  const formatChartData = (fieldNumber: 1 | 2 | 3 | 4): ChartData[] => {
+  const formatChartData = (fieldNumber: 1 | 2 | 3 | 4 | 5): ChartData[] => {
     if (!data || !data.feeds) return [];
     
     return data.feeds.map(feed => {
@@ -155,6 +155,12 @@ export function ThingSpeakCharts() {
           break;
         case 4: // Carbon Monoxide
           // CO levels typically between 0-100 ppm
+          if (value < 0 || value > 100) {
+            value = null;
+          }
+          break;
+        case 5: // Hydrogen Gas (H2)
+          // H2 levels typically between 0-100 ppm
           if (value < 0 || value > 100) {
             value = null;
           }
@@ -200,6 +206,8 @@ export function ThingSpeakCharts() {
         return "#22c55e"; // Green for CO2
       case "co":
         return "#f97316"; // Orange for CO
+      case "h2":
+        return "#8b5cf6"; // Purple for H2
       default:
         return "#8b5cf6"; // Purple default
     }
@@ -213,6 +221,7 @@ export function ThingSpeakCharts() {
         return "%";
       case "co2":
       case "co":
+      case "h2":
         return "ppm";
       default:
         return "";
@@ -237,7 +246,7 @@ export function ThingSpeakCharts() {
   };
   
   const renderActiveChart = () => {
-    let fieldNumber: 1 | 2 | 3 | 4;
+    let fieldNumber: 1 | 2 | 3 | 4 | 5;
     let title: string;
     let validRange: { min: number; max: number } = { min: 0, max: 0 };
     
@@ -260,6 +269,11 @@ export function ThingSpeakCharts() {
       case "co":
         fieldNumber = 4;
         title = "Carbon Monoxide";
+        validRange = { min: 0, max: 100 };
+        break;
+      case "h2":
+        fieldNumber = 5;
+        title = "Hydrogen Gas";
         validRange = { min: 0, max: 100 };
         break;
       default:
@@ -364,6 +378,7 @@ export function ThingSpeakCharts() {
                     if (activeTab === 'humidity') return 100;
                     if (activeTab === 'co2') return Math.min(5000, Math.ceil(dataMax * 1.1));
                     if (activeTab === 'co') return Math.min(100, Math.ceil(dataMax * 1.1));
+                    if (activeTab === 'h2') return Math.min(100, Math.ceil(dataMax * 1.1));
                     return Math.ceil(dataMax * 1.1);
                   }
                 ]}
@@ -473,7 +488,7 @@ export function ThingSpeakCharts() {
         <div className="bg-black/20 backdrop-blur-sm border border-white/10 rounded-lg p-4 mb-4">
           <div className="flex flex-wrap justify-between gap-4">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid grid-cols-4 bg-black/30 border border-white/10">
+              <TabsList className="grid grid-cols-5 bg-black/30 border border-white/10">
                 <TabsTrigger value="temperature" className="data-[state=active]:bg-red-500/30 data-[state=active]:text-white text-white/70">
                   Temperature
                 </TabsTrigger>
@@ -485,6 +500,9 @@ export function ThingSpeakCharts() {
                 </TabsTrigger>
                 <TabsTrigger value="co" className="data-[state=active]:bg-orange-500/30 data-[state=active]:text-white text-white/70">
                   CO
+                </TabsTrigger>
+                <TabsTrigger value="h2" className="data-[state=active]:bg-purple-500/30 data-[state=active]:text-white text-white/70">
+                  H₂
                 </TabsTrigger>
               </TabsList>
             </Tabs>
