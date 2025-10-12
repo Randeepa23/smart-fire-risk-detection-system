@@ -1,6 +1,7 @@
 import { StatusIndicator } from "./StatusIndicator";
 import { SensorCard } from "./SensorCard";
 import { SensorChart } from "./SensorChart";
+import { ThingSpeakCharts } from "./ThingSpeakCharts";
 import { useSensorData } from "@/hooks/useSensorData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -234,6 +235,11 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
+        
+        {/* ThingSpeak Charts Section */}
+        <div className="mb-8 sm:mb-10">
+          <ThingSpeakCharts />
+        </div>
 
         {/* API Tester Section */}
         <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4 sm:mb-6">
