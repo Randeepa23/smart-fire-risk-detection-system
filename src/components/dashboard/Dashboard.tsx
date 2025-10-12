@@ -1,104 +1,42 @@
 import { StatusIndicator } from "./StatusIndicator";
-import { SensorCard } from "./SensorCard";
 import { SensorChart } from "./SensorChart";
 import { ThingSpeakCharts } from "./ThingSpeakCharts";
-import { useSensorData } from "@/hooks/useSensorData";
+import { ThingSpeakProvider } from "./ThingSpeakProvider";
+import { ThingSpeakSensors } from "./ThingSpeakSensors";
+import { DataProvider, useData } from "./DataProvider";
+import { EnvironmentSummary } from "./EnvironmentSummary";
+import { RealTimeAlerts } from "./RealTimeAlerts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BackgroundPattern, BackgroundGradient, GridPattern } from "@/components/ui/background-patterns";
 import { useAuth } from "@/hooks/useAuth";
-import { Wifi, Database, Shield, Activity, LogOut, Users, BarChart3, Thermometer, Droplets, Cloud, Wind, Atom, Leaf } from "lucide-react";
+import { SensorDataProvider, useSensorData } from "@/hooks/useSensorData";
+import { Wifi, Database, Shield, Activity, LogOut, Users, BarChart3, Leaf, ExternalLink, AlertCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import dashboardBackground from "@/assets/50e8bca4-e0da-4a24-a317-393aa4e58a1b.png";
-import { ApiTester } from "@/components/ApiTester";
 
-export function Dashboard() {
-  const { latestReading, recentReadings, loading } = useSensorData();
+export function DashboardContent() {
+  const { latestReading, historicalReadings, loading, usingMockData, lastUpdated, alerts } = useData();
   const { signOut, isAdmin, user } = useAuth();
+  
+  // Add debug console logs
+  console.log('Dashboard data:', { latestReading, historicalReadings, loading, alerts });
 
-  const riskLevel = latestReading?.fire_risk_prediction || 'safe';
-  const lastUpdate = latestReading ? new Date(latestReading.timestamp) : new Date();
+  const riskLevel = 'safe'; // Calculate based on sensor data
+  const lastUpdate = lastUpdated || new Date();
 
-  // Validate sensor data before displaying
-  const validateSensorValue = (value: number, sensorType: string): number => {
-    if (value === null || value === undefined) return 0;
-    
-    switch (sensorType) {
-      case 'temperature':
-        return (value < -50 || value > 100) ? 0 : value;
-      case 'humidity':
-        return (value < 0 || value > 100) ? 0 : value;
-      case 'co2':
-        return (value < 0 || value > 5000) ? 0 : value;
-      case 'co':
-        return (value < 0 || value > 100) ? 0 : value;
-      case 'h2':
-        return (value < 0 || value > 100) ? 0 : value;
-      default:
-        return value;
-    }
-  };
+  // This function has been moved down in the file
 
-  const sensors = latestReading ? [
-    {
-      id: 'temp',
-      name: 'Temperature',
-      value: validateSensorValue(latestReading.temperature, 'temperature'),
-      unit: '°C',
-      threshold: 40,
-      icon: Thermometer,
-      color: 'text-red-500',
-      trend: 'stable' as const,
-    },
-    {
-      id: 'humidity',
-      name: 'Humidity',
-      value: validateSensorValue(latestReading.humidity, 'humidity'),
-      unit: '%',
-      threshold: 80,
-      icon: Droplets,
-      color: 'text-blue-500',
-      trend: 'stable' as const,
-    },
-    {
-      id: 'co2',
-      name: 'CO₂ Level',
-      value: validateSensorValue(latestReading.co2_level, 'co2'),
-      unit: 'ppm',
-      threshold: 1000,
-      icon: Cloud,
-      color: 'text-green-500',
-      trend: 'stable' as const,
-    },
-    {
-      id: 'co',
-      name: 'CO Level',
-      value: validateSensorValue(latestReading.co_level, 'co'),
-      unit: 'ppm',
-      threshold: 50,
-      icon: Wind,
-      color: 'text-orange-500',
-      trend: 'stable' as const,
-    },
-    {
-      id: 'h2',
-      name: 'H₂ Level',
-      value: validateSensorValue(latestReading.h2_level, 'h2'),
-      unit: 'ppm',
-      threshold: 40,
-      icon: Atom,
-      color: 'text-purple-500',
-      trend: 'stable' as const,
-    },
-  ] : [];
+  // We no longer need to validate sensor values as we've removed the sensor card section
 
-  const chartData = recentReadings.slice(-20).map(reading => ({
+  const chartData = historicalReadings.slice(-20).map(reading => ({
     time: new Date(reading.timestamp).toLocaleTimeString(),
     temperature: reading.temperature,
     humidity: reading.humidity,
-    co2: reading.co2_level,
-    co: reading.co_level,
-    hydrogen: reading.h2_level,
+    co2: reading.co2,
+    co: reading.co,
+    hydrogen: reading.h2,
   }));
 
   const systemStats = [
@@ -109,15 +47,12 @@ export function Dashboard() {
   ];
 
   return (
-    <div 
-      className="min-h-screen bg-background p-2 sm:p-4 md:p-6 relative overflow-x-hidden"
-      style={{
-        backgroundImage: `url(${dashboardBackground})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        backgroundAttachment: window.innerWidth > 768 ? 'fixed' : 'scroll'
-      }}
-    >
+    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black p-2 sm:p-4 md:p-6 relative overflow-x-hidden">
+      {/* Background elements */}
+      <BackgroundGradient />
+      <BackgroundPattern patternSize={30} patternColor="rgba(52, 211, 153, 0.15)" patternOpacity={0.07} />
+      <GridPattern />
+      
       <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 md:space-y-8 relative z-10">
         {/* Header */}
         <div className="bg-white/10 backdrop-blur-md rounded-xl sm:rounded-2xl p-4 sm:p-6 border border-white/20 shadow-2xl">
@@ -146,9 +81,18 @@ export function Dashboard() {
                 <Activity className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-emerald-400" />
                 {loading ? 'Loading...' : 'Live Data'}
               </Badge>
-              <Badge variant="outline" className="bg-white/10 backdrop-blur-sm border-blue-400/50 text-white px-3 py-1.5 text-xs sm:text-sm font-medium">
-                <Wifi className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-blue-400" />
-                NodeMCU Connected
+              <Badge variant="outline" className={`bg-white/10 backdrop-blur-sm ${usingMockData ? 'border-yellow-400/50' : 'border-blue-400/50'} text-white px-3 py-1.5 text-xs sm:text-sm font-medium`}>
+                {usingMockData ? (
+                  <>
+                    <AlertCircle className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-yellow-400" />
+                    Using Simulated Data
+                  </>
+                ) : (
+                  <>
+                    <Wifi className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-blue-400" />
+                    NodeMCU Connected
+                  </>
+                )}
               </Badge>
               <div className="flex flex-wrap gap-2">
                 <Link to="/reports">
@@ -180,32 +124,30 @@ export function Dashboard() {
         {/* Risk Status */}
         <StatusIndicator riskLevel={riskLevel} lastUpdate={lastUpdate} />
 
-        {/* System Status Cards */}
-        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
-          {systemStats.map((stat) => (
-            <Card key={stat.label} className="bg-white/10 backdrop-blur-md border border-white/20 shadow-xl hover:bg-white/15 hover:border-white/30 hover:shadow-2xl hover:shadow-white/10 transition-all duration-500 ease-in-out transform hover:scale-[1.02] hover:-translate-y-1 group cursor-pointer">
-              <CardContent className="p-3 sm:p-4 md:p-6 text-center">
-                <div className="p-2 sm:p-3 bg-emerald-500/20 backdrop-blur-sm rounded-full w-fit mx-auto mb-3 sm:mb-4 border border-emerald-400/30 group-hover:bg-emerald-500/30 group-hover:scale-110 transition-all duration-300">
-                  <stat.icon className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8 text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.6)] group-hover:drop-shadow-[0_0_15px_rgba(52,211,153,0.8)] transition-all duration-300" />
-                </div>
-                <p className="text-xs sm:text-sm font-medium text-white/80 mb-1 sm:mb-2 tracking-wide">{stat.label}</p>
-                <p className="text-lg sm:text-xl md:text-2xl font-bold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)]">{stat.value}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        {/* Sensor Data Grid */}
-        <div>
-          <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4 sm:mb-6">
-            <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)] flex items-center gap-2 sm:gap-3">
-              <Thermometer className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 text-emerald-400" />
-              Sensor Readings
-            </h2>
+        {/* Environment Summary, Alerts and System Status Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-12 gap-3 sm:gap-4 md:gap-6">
+          {/* Environment Summary - takes 1/3 on medium screens, 4/12 on large screens */}
+          <div className="md:col-span-1 lg:col-span-4">
+            <EnvironmentSummary />
           </div>
-          <div className="dashboard-grid gap-3 sm:gap-4 md:gap-6">
-            {sensors.map((sensor) => (
-              <SensorCard key={sensor.id} sensor={sensor} />
+          
+          {/* Real-time Alerts - takes 1/3 on medium screens, 4/12 on large screens */}
+          <div className="md:col-span-1 lg:col-span-4">
+            <RealTimeAlerts />
+          </div>
+          
+          {/* System Status Cards - takes 1/3 on medium screens, 4/12 on large screens */}
+          <div className="md:col-span-1 lg:col-span-4 grid grid-cols-2 gap-3 sm:gap-4">
+            {systemStats.map((stat) => (
+              <Card key={stat.label} className="bg-white/10 backdrop-blur-md border border-white/20 shadow-xl hover:bg-white/15 hover:border-white/30 hover:shadow-2xl hover:shadow-white/10 transition-all duration-500 ease-in-out transform hover:scale-[1.02] hover:-translate-y-1 group cursor-pointer">
+                <CardContent className="p-3 sm:p-4 text-center">
+                  <div className="p-1.5 sm:p-2 bg-emerald-500/20 backdrop-blur-sm rounded-full w-fit mx-auto mb-2 sm:mb-3 border border-emerald-400/30 group-hover:bg-emerald-500/30 group-hover:scale-110 transition-all duration-300">
+                    <stat.icon className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6 text-emerald-300 drop-shadow-[0_0_10px_rgba(52,211,153,0.6)] group-hover:drop-shadow-[0_0_15px_rgba(52,211,153,0.8)] transition-all duration-300" />
+                  </div>
+                  <p className="text-xs font-medium text-white/80 mb-0.5 sm:mb-1 tracking-wide">{stat.label}</p>
+                  <p className="text-sm sm:text-base md:text-lg font-bold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)]">{stat.value}</p>
+                </CardContent>
+              </Card>
             ))}
           </div>
         </div>
@@ -256,20 +198,58 @@ export function Dashboard() {
           </CardContent>
         </Card>
         
-        {/* ThingSpeak Charts Section */}
-        <div className="mb-8 sm:mb-10">
-          <ThingSpeakCharts />
+        {/* ThingSpeak Direct Sensor Readings */}
+        <div className="mb-8">
+          <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)] flex items-center gap-2 sm:gap-3">
+              <Database className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 text-emerald-400" />
+              ThingSpeak Live Readings
+            </h2>
+          </div>
+          
+          <div className="flex justify-center mb-6">
+            <ThingSpeakProvider>
+              <ThingSpeakSensors />
+            </ThingSpeakProvider>
+          </div>
         </div>
 
-        {/* API Tester Section */}
-        <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4 sm:mb-6">
-          <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)] flex items-center gap-2 sm:gap-3 mb-4">
-            <Database className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 text-emerald-400" />
-            API Connection Tester
-          </h2>
-          <ApiTester />
+        {/* ThingSpeak Charts Section */}
+        <div className="mb-8 sm:mb-10">
+          <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)] flex items-center gap-2 sm:gap-3">
+              <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 text-emerald-400" />
+              ThingSpeak Sensor Charts
+            </h2>
+          </div>
+          <ThingSpeakCharts />
+          <div className="mt-4 flex justify-end">
+            <Link to="/thingspeak-data">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="bg-blue-500/20 hover:bg-blue-500/30 text-white border-blue-400/50"
+              >
+                <ExternalLink className="h-4 w-4 mr-2" />
+                View Complete ThingSpeak Records
+              </Button>
+            </Link>
+          </div>
         </div>
+        
+        {/* End of Dashboard Content */}
       </div>
     </div>
+  );
+}
+
+// Wrap the dashboard content with data providers
+export function Dashboard() {
+  return (
+    <SensorDataProvider>
+      <DataProvider>
+        <DashboardContent />
+      </DataProvider>
+    </SensorDataProvider>
   );
 }

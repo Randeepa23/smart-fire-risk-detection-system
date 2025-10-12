@@ -16,11 +16,11 @@ interface ThingSpeakData {
     updated_at: string;
     latitude?: string;
     longitude?: string;
-    field1: string; // Field name for Temperature
-    field2: string; // Field name for Humidity
-    field3: string; // Field name for CO2
-    field4: string; // Field name for Carbon Monoxide
-    field5?: string; // Field name for H2
+    field1: string; // Field name for CO2
+    field2: string; // Field name for CO
+    field3: string; // Field name for H2
+    field4: string; // Field name for Temperature
+    field5?: string; // Field name for Humidity
     field6?: string; // Field name for FireDetected
     field7?: string; // Field name for RiskScore
     field8?: string; // Field name for BatteryLevel
@@ -29,11 +29,11 @@ interface ThingSpeakData {
   feeds: Array<{
     created_at: string;
     entry_id: number;
-    field1: string; // Temperature
-    field2: string; // Humidity
-    field3: string; // CO2
-    field4: string; // Carbon Monoxide
-    field5?: string; // H2
+    field1: string; // CO2
+    field2: string; // CO
+    field3: string; // H2
+    field4: string; // Temperature
+    field5?: string; // Humidity
     field6?: string; // FireDetected
     field7?: string; // RiskScore
     field8?: string; // BatteryLevel
@@ -87,15 +87,26 @@ export function ThingSpeakCharts() {
         params.hours = 1;
       }
       
+      // Log the request parameters for debugging
+      console.log("ThingSpeak API request params:", params);
+      
       const response = await axios.get<ThingSpeakData>(
         `https://api.thingspeak.com/channels/${CHANNEL_ID}/feed.json`,
         { params }
       );
       
+      // Log the raw response data for debugging
+      console.log("ThingSpeak API raw response:", response.data);
+      
       if (!response.data?.feeds?.length) {
         console.warn("No data received from ThingSpeak API");
         setError("No sensor data available for the selected time period");
       } else {
+        // Check for CO2 values in the response
+        response.data.feeds.forEach((feed, index) => {
+          console.log(`Feed ${index} CO2 (field3): ${feed.field3}`);
+        });
+        
         setData(response.data);
       }
     } catch (err) {
@@ -130,70 +141,101 @@ export function ThingSpeakCharts() {
     
     return data.feeds.map(feed => {
       const fieldKey = `field${fieldNumber}` as keyof typeof feed;
-      // Parse and validate the value
-      let value = parseFloat(feed[fieldKey] as string) || 0;
+      const rawValue = feed[fieldKey] as string;
       
-      // Apply data validation based on sensor type
-      switch (fieldNumber) {
-        case 1: // Temperature
-          // Temperature values should be reasonable (e.g., -50°C to 100°C)
-          if (value < -50 || value > 100) {
-            value = null; // Exclude invalid temperatures
-          }
-          break;
-        case 2: // Humidity
-          // Humidity should be between 0-100%
-          if (value < 0 || value > 100) {
-            value = null;
-          }
-          break;
-        case 3: // CO2
-          // CO2 levels typically between 400-5000 ppm in normal environments
-          if (value < 0 || value > 5000) {
-            value = null;
-          }
-          break;
-        case 4: // Carbon Monoxide
-          // CO levels typically between 0-100 ppm
-          if (value < 0 || value > 100) {
-            value = null;
-          }
-          break;
-        case 5: // Hydrogen Gas (H2)
-          // H2 levels typically between 0-100 ppm
-          if (value < 0 || value > 100) {
-            value = null;
-          }
-          break;
+      // For debugging - log all CO2 values
+      if (fieldNumber === 3) {
+        console.log(`Raw CO2 value from ThingSpeak: ${rawValue}`);
       }
       
-      // Format timestamp to readable format - fix timezone issues
-      // ThingSpeak returns timestamps in ISO format that need proper parsing
-      const date = new Date(feed.created_at);
-      let timeFormat: string;
+      // Check if value exists and is a valid number
+      if (!rawValue || rawValue === 'null' || rawValue === 'undefined') {
+        return { time: formatTimestamp(feed.created_at), value: null };
+      }
       
-      if (timeRange === "hour") {
-        // For hourly view, show hour:minute (e.g. 14:30)
-        timeFormat = date.toLocaleTimeString([], { 
-          hour: '2-digit', 
-          minute: '2-digit',
-          hour12: false 
-        });
-      } else if (timeRange === "day") {
-        // For daily view, show hour:minute (e.g. 14:30)
-        timeFormat = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-      } else {
-        // For weekly view, show abbreviated day and time (e.g. Mon 14:30)
-        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const day = days[date.getDay()];
-        timeFormat = `${day} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+      // More robust parsing to handle potential issues
+      let value: number | null;
+      try {
+        value = parseFloat(rawValue);
+        if (isNaN(value)) value = null;
+      } catch (e) {
+        value = null;
+      }
+      
+      // For debugging - log parsed values
+      if (fieldNumber === 3 && value !== null) {
+        console.log(`Parsed CO2 value: ${value}`);
+      }
+      
+      // Apply data validation based on sensor type
+      if (value !== null) {
+        switch (fieldNumber) {
+          case 4: // Temperature (Field4)
+            // Temperature values should be reasonable (e.g., -50°C to 100°C)
+            if (value < -50 || value > 100) {
+              console.warn(`Invalid temperature reading filtered: ${value}°C`);
+              value = null; // Exclude invalid temperatures
+            }
+            break;
+          case 5: // Humidity (Field5)
+            // Humidity should be between 0-100%
+            if (value < 0 || value > 100) {
+              value = null;
+            }
+            break;
+          case 1: // CO2 (Field1)
+            // CO2 levels are around 3600-3700 ppm
+            // Accept higher values for CO2 since our sensors report ~3650 ppm
+            if (value < 0 || value > 10000) {
+              value = null;
+            }
+            console.log(`CO2 value after validation: ${value}`);
+            break;
+          case 2: // Carbon Monoxide (Field2)
+            // CO levels typically between 0-100 ppm
+            if (value < 0 || value > 100) {
+              value = null;
+            }
+            break;
+          case 3: // Hydrogen Gas (H2) (Field3)
+            // H2 levels typically between 0-100 ppm
+            if (value < 0 || value > 100) {
+              value = null;
+            }
+            break;
+        }
       }
       
       return {
-        time: timeFormat,
+        time: formatTimestamp(feed.created_at),
         value
       };
     });
+  };
+  
+  // Helper function to format timestamp consistently across the component
+  const formatTimestamp = (timestamp: string): string => {
+    const date = new Date(timestamp);
+    let timeFormat: string;
+    
+    if (timeRange === "hour") {
+      // For hourly view, show hour:minute (e.g. 14:30)
+      timeFormat = date.toLocaleTimeString([], { 
+        hour: '2-digit', 
+        minute: '2-digit',
+        hour12: false 
+      });
+    } else if (timeRange === "day") {
+      // For daily view, show hour:minute (e.g. 14:30)
+      timeFormat = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+    } else {
+      // For weekly view, show abbreviated day and time (e.g. Mon 14:30)
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const day = days[date.getDay()];
+      timeFormat = `${day} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+    }
+    
+    return timeFormat;
   };
   
   const getChartColor = (sensor: string): string => {
@@ -252,32 +294,32 @@ export function ThingSpeakCharts() {
     
     switch (activeTab) {
       case "temperature":
-        fieldNumber = 1;
+        fieldNumber = 4; // Field4 = Temperature
         title = "Temperature";
         validRange = { min: -50, max: 100 };
         break;
       case "humidity":
-        fieldNumber = 2;
+        fieldNumber = 5; // Field5 = Humidity
         title = "Humidity";
         validRange = { min: 0, max: 100 };
         break;
       case "co2":
-        fieldNumber = 3;
+        fieldNumber = 1; // Field1 = CO2
         title = "CO₂ Level";
-        validRange = { min: 0, max: 5000 };
+        validRange = { min: 0, max: 10000 }; // Increased max to accommodate ~3600-3700 ppm readings
         break;
       case "co":
-        fieldNumber = 4;
+        fieldNumber = 2; // Field2 = CO
         title = "Carbon Monoxide";
         validRange = { min: 0, max: 100 };
         break;
       case "h2":
-        fieldNumber = 5;
+        fieldNumber = 3; // Field3 = H2
         title = "Hydrogen Gas";
         validRange = { min: 0, max: 100 };
         break;
       default:
-        fieldNumber = 1;
+        fieldNumber = 4; // Default to temperature (Field4)
         title = "Temperature";
         validRange = { min: -50, max: 100 };
     }
@@ -349,22 +391,23 @@ export function ThingSpeakCharts() {
               data={chartData}
               margin={{ top: 5, right: 30, left: 20, bottom: 25 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.2)" strokeWidth={1.5} />
               <XAxis 
                 dataKey="time" 
-                tick={{ fill: 'rgba(255,255,255,0.7)', fontSize: 12 }}
-                tickLine={{ stroke: 'rgba(255,255,255,0.3)' }}
-                axisLine={{ stroke: 'rgba(255,255,255,0.3)' }}
+                tick={{ fill: 'rgba(255,255,255,0.9)', fontSize: 13 }}
+                tickLine={{ stroke: 'rgba(255,255,255,0.5)', strokeWidth: 1.5 }}
+                axisLine={{ stroke: 'rgba(255,255,255,0.5)', strokeWidth: 1.5 }}
                 angle={-45}
                 textAnchor="end"
                 height={60}
                 minTickGap={15}
                 interval="preserveStartEnd"
               />
-              <YAxis 
-                tick={{ fill: 'rgba(255,255,255,0.7)', fontSize: 12 }}
-                tickLine={{ stroke: 'rgba(255,255,255,0.3)' }}
-                axisLine={{ stroke: 'rgba(255,255,255,0.3)' }}
+              <YAxis
+                tick={{ fill: 'rgba(255,255,255,0.9)', fontSize: 13 }}
+                tickLine={{ stroke: 'rgba(255,255,255,0.5)', strokeWidth: 1.5 }}
+                axisLine={{ stroke: 'rgba(255,255,255,0.5)', strokeWidth: 1.5 }}
+                width={45}
                 domain={[
                   (dataMin: number) => {
                     // Calculate appropriate Y-axis min value based on sensor type
@@ -376,7 +419,12 @@ export function ThingSpeakCharts() {
                     // Calculate appropriate Y-axis max value based on sensor type
                     if (activeTab === 'temperature') return Math.min(100, Math.ceil(dataMax + 5));
                     if (activeTab === 'humidity') return 100;
-                    if (activeTab === 'co2') return Math.min(5000, Math.ceil(dataMax * 1.1));
+                    if (activeTab === 'co2') {
+                      // Special handling for CO2 to ensure 3600-3700 ppm values are visible
+                      console.log(`CO2 Y-axis dataMax: ${dataMax}`);
+                      // Force a minimum scale for CO2 to ensure visibility of NodeMCU values
+                      return dataMax > 0 ? Math.ceil(dataMax * 1.1) : 4000;
+                    }
                     if (activeTab === 'co') return Math.min(100, Math.ceil(dataMax * 1.1));
                     if (activeTab === 'h2') return Math.min(100, Math.ceil(dataMax * 1.1));
                     return Math.ceil(dataMax * 1.1);
@@ -407,17 +455,21 @@ export function ThingSpeakCharts() {
                 type="monotone" 
                 dataKey="value" 
                 stroke={color}
-                strokeWidth={2}
+                strokeWidth={4}
+                filter="drop-shadow(0 0 8px currentColor)"
                 dot={{ 
                   fill: color, 
-                  strokeWidth: 1,
-                  r: 3 
+                  strokeWidth: 2,
+                  r: 6,
+                  stroke: 'white',
+                  filter: "drop-shadow(0 0 6px currentColor)"
                 }}
                 activeDot={{ 
-                  r: 6, 
+                  r: 10, 
                   stroke: 'white', 
-                  strokeWidth: 2,
-                  fill: color
+                  strokeWidth: 3,
+                  fill: color,
+                  filter: "drop-shadow(0 0 15px currentColor)"
                 }}
                 connectNulls={false}  // Don't connect across null values
                 isAnimationActive={true}
