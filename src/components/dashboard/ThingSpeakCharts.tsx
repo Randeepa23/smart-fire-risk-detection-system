@@ -27,7 +27,7 @@ interface ThingSpeakData {
 
 interface ChartData {
   time: string;
-  value: number;
+  value: number | null;
 }
 
 export function ThingSpeakCharts() {
@@ -85,7 +85,36 @@ export function ThingSpeakCharts() {
     
     return data.feeds.map(feed => {
       const fieldKey = `field${fieldNumber}` as keyof typeof feed;
-      const value = parseFloat(feed[fieldKey] as string) || 0;
+      // Parse and validate the value
+      let value = parseFloat(feed[fieldKey] as string) || 0;
+      
+      // Apply data validation based on sensor type
+      switch (fieldNumber) {
+        case 1: // Temperature
+          // Temperature values should be reasonable (e.g., -50°C to 100°C)
+          if (value < -50 || value > 100) {
+            value = null; // Exclude invalid temperatures
+          }
+          break;
+        case 2: // Humidity
+          // Humidity should be between 0-100%
+          if (value < 0 || value > 100) {
+            value = null;
+          }
+          break;
+        case 3: // CO2
+          // CO2 levels typically between 400-5000 ppm in normal environments
+          if (value < 0 || value > 5000) {
+            value = null;
+          }
+          break;
+        case 4: // Carbon Monoxide
+          // CO levels typically between 0-100 ppm
+          if (value < 0 || value > 100) {
+            value = null;
+          }
+          break;
+      }
       
       // Format timestamp to readable format
       const date = new Date(feed.created_at);
@@ -139,7 +168,11 @@ export function ThingSpeakCharts() {
   const getDataStats = (chartData: ChartData[]) => {
     if (!chartData.length) return { min: 0, max: 0, avg: 0 };
     
-    const values = chartData.map(item => item.value);
+    // Filter out null values
+    const validData = chartData.filter(item => item.value !== null);
+    if (!validData.length) return { min: 0, max: 0, avg: 0 };
+    
+    const values = validData.map(item => item.value);
     const min = Math.min(...values);
     const max = Math.max(...values);
     const sum = values.reduce((a, b) => a + b, 0);
@@ -175,6 +208,12 @@ export function ThingSpeakCharts() {
     }
     
     const chartData = formatChartData(fieldNumber);
+    
+    // Check if there are any invalid data points filtered out
+    const totalDataPoints = data?.feeds?.length || 0;
+    const validDataPoints = chartData.filter(item => item.value !== null).length;
+    const hasInvalidData = totalDataPoints > validDataPoints;
+    
     const stats = getDataStats(chartData);
     const unit = getSensorUnit(activeTab);
     const color = getChartColor(activeTab);
@@ -192,6 +231,19 @@ export function ThingSpeakCharts() {
             <span className="text-white/70">Avg:</span> <span className="font-semibold text-white">{stats.avg}{unit}</span>
           </div>
         </div>
+        
+        {hasInvalidData && (
+          <div className="bg-yellow-500/20 backdrop-blur-sm border border-yellow-400/30 rounded-lg p-2 text-sm text-yellow-300">
+            <div className="flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <span>Some abnormal readings detected and filtered for accuracy</span>
+            </div>
+          </div>
+        )}
         
         <div className="h-[300px] w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -239,6 +291,7 @@ export function ThingSpeakCharts() {
                 strokeWidth={2}
                 dot={{ fill: color, strokeWidth: 1 }}
                 activeDot={{ r: 6, stroke: 'white', strokeWidth: 2 }}
+                connectNulls={false}  // Don't connect across null values
               />
             </LineChart>
           </ResponsiveContainer>
@@ -363,7 +416,10 @@ export function ThingSpeakCharts() {
         {/* Channel Info */}
         {data?.channel && (
           <div className="text-xs text-white/50 flex flex-wrap justify-between items-center">
-            <div>Channel: {data.channel.name} (ID: {data.channel.id})</div>
+            <div className="flex items-center">
+              <span>Channel: {data.channel.name} (ID: {data.channel.id})</span>
+              <span className="ml-2 bg-emerald-500/20 px-2 py-0.5 rounded-full border border-emerald-400/30 text-emerald-300">Data Validated</span>
+            </div>
             <div>Last updated: {new Date().toLocaleString()}</div>
           </div>
         )}

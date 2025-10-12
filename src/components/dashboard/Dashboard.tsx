@@ -19,11 +19,31 @@ export function Dashboard() {
   const riskLevel = latestReading?.fire_risk_prediction || 'safe';
   const lastUpdate = latestReading ? new Date(latestReading.timestamp) : new Date();
 
+  // Validate sensor data before displaying
+  const validateSensorValue = (value: number, sensorType: string): number => {
+    if (value === null || value === undefined) return 0;
+    
+    switch (sensorType) {
+      case 'temperature':
+        return (value < -50 || value > 100) ? 0 : value;
+      case 'humidity':
+        return (value < 0 || value > 100) ? 0 : value;
+      case 'co2':
+        return (value < 0 || value > 5000) ? 0 : value;
+      case 'co':
+        return (value < 0 || value > 100) ? 0 : value;
+      case 'h2':
+        return (value < 0 || value > 100) ? 0 : value;
+      default:
+        return value;
+    }
+  };
+
   const sensors = latestReading ? [
     {
       id: 'temp',
       name: 'Temperature',
-      value: latestReading.temperature || 0,
+      value: validateSensorValue(latestReading.temperature, 'temperature'),
       unit: '°C',
       threshold: 40,
       icon: Thermometer,
@@ -33,7 +53,7 @@ export function Dashboard() {
     {
       id: 'humidity',
       name: 'Humidity',
-      value: latestReading.humidity || 0,
+      value: validateSensorValue(latestReading.humidity, 'humidity'),
       unit: '%',
       threshold: 80,
       icon: Droplets,
@@ -43,7 +63,7 @@ export function Dashboard() {
     {
       id: 'co2',
       name: 'CO₂ Level',
-      value: latestReading.co2_level || 0,
+      value: validateSensorValue(latestReading.co2_level, 'co2'),
       unit: 'ppm',
       threshold: 1000,
       icon: Cloud,
@@ -53,7 +73,7 @@ export function Dashboard() {
     {
       id: 'co',
       name: 'CO Level',
-      value: latestReading.co_level || 0,
+      value: validateSensorValue(latestReading.co_level, 'co'),
       unit: 'ppm',
       threshold: 50,
       icon: Wind,
@@ -63,7 +83,7 @@ export function Dashboard() {
     {
       id: 'h2',
       name: 'H₂ Level',
-      value: latestReading.h2_level || 0,
+      value: validateSensorValue(latestReading.h2_level, 'h2'),
       unit: 'ppm',
       threshold: 40,
       icon: Atom,
