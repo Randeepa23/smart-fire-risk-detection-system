@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Wifi, Database, Shield, Activity, LogOut, Users, BarChart3, Thermometer, Droplets, Cloud, Wind, Atom, Leaf } from "lucide-react";
 import { Link } from "react-router-dom";
 import dashboardBackground from "@/assets/50e8bca4-e0da-4a24-a317-393aa4e58a1b.png";
+import { ApiTester } from "@/components/ApiTester";
 
 export function Dashboard() {
   const { latestReading, recentReadings, loading } = useSensorData();
@@ -233,6 +234,15 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
+
+        {/* API Tester Section */}
+        <div className="bg-white/10 backdrop-blur-md rounded-lg sm:rounded-xl p-3 sm:p-4 border border-white/20 shadow-lg mb-4 sm:mb-6">
+          <h2 className="text-lg sm:text-xl md:text-2xl font-semibold text-white drop-shadow-[1px_1px_2px_rgba(0,0,0,0.8)] flex items-center gap-2 sm:gap-3 mb-4">
+            <Database className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7 text-emerald-400" />
+            API Connection Tester
+          </h2>
+          <ApiTester />
+        </div>
       </div>
     </div>
   );
